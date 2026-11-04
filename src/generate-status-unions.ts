@@ -414,6 +414,8 @@ function generateWrappers(endpoints: EndpointInfo[]): string {
  *    Error carries \`status\` and \`body\` properties for inspection.
  *  - Network errors and Zod validation failures propagate as thrown
  *    exceptions from the underlying Hey API call.
+ *  - An error a response interceptor threw (a cancelled elevation
+ *    prompt) is rethrown as it is, not taken for a response body.
  * 
  * @returns Promise with discriminated union (status: ${statusList})
  * 
@@ -477,6 +479,14 @@ export async function ${endpoint.operationId}(
     throw buildNoResponseError('${endpoint.operationId}', response.error);
   }
   const status = httpResponse.status;
+  // An Error in place of a body was thrown by a response interceptor —
+  // the user cancelled the elevation prompt (ElevationCancelledError).
+  // It is not what the server answered: it goes on as thrown, keeping its
+  // class, so the page and the stand recognise it as a cancellation and
+  // not as an undocumented failure. A body Hey API parsed is never an Error.
+  if (response.error instanceof Error) {
+    throw response.error;
+  }
 ${dataBinding}${errorBodyBinding}
   if (status < 400) {
 ${successReturn}
