@@ -140,6 +140,34 @@ export const manifestPermissionSchema = z
   .readonly();
 export type ManifestPermission = z.infer<typeof manifestPermissionSchema>;
 
+/**
+ * A widget a module keeps on the pages of the site — a chat window, a
+ * call button — rather than on a page of its own. The framework's layout
+ * renders every widget of a page after the starter's body, so neither the
+ * starter nor any page knows which modules exist and replacing the
+ * starter keeps the widgets. The markup follows the convention of
+ * aggregator sections: `modules_templates/{styleDir}/site-widget/{id}.html`
+ * holds the fragment `site-widget-{id}`. Whether the widget appears on a
+ * given render is the module's decision inside the fragment — its own
+ * bean answers, as any template may ask one.
+ */
+export const manifestSiteWidgetSchema = z
+  .strictObject({
+    /** Lowercase words joined by hyphens; names the template and the fragment. */
+    id: z.string(),
+    /** Where the widget stands among the widgets of a page: lower first. */
+    order: z.int(),
+    /**
+     * The spaces whose pages carry the widget. A page the manifest does
+     * not route — a module controller's own sub-page, the themed 404 —
+     * counts as the space of its parent page when it has one, else as
+     * `protected`, the security default for any address.
+     */
+    spaces: z.array(pageSpaceSchema).min(1).readonly(),
+  })
+  .readonly();
+export type ManifestSiteWidget = z.infer<typeof manifestSiteWidgetSchema>;
+
 /** User menu item declared by a module for the authenticated user dropdown. */
 export const manifestUserMenuItemSchema = z
   .strictObject({
@@ -169,6 +197,8 @@ export const manifestModuleSchema = z
     pages: z.array(manifestPageSchema).readonly(),
     sections: manifestSectionsSchema.optional(),
     userMenu: z.array(manifestUserMenuItemSchema).readonly().optional(),
+    /** Widgets the module keeps on the pages of the site (see manifestSiteWidgetSchema). */
+    siteWidgets: z.array(manifestSiteWidgetSchema).readonly().optional(),
     /**
      * The business actions the module gates with the authorization
      * contract (see manifestPermissionSchema); absent means the module
@@ -359,6 +389,7 @@ export const MANIFEST_OBJECT_SCHEMAS = {
   ManifestSections: manifestSectionsSchema,
   ManifestSection: manifestSectionSchema,
   ManifestUserMenuItem: manifestUserMenuItemSchema,
+  ManifestSiteWidget: manifestSiteWidgetSchema,
   ManifestPermission: manifestPermissionSchema,
   InstalledSolution: installedSolutionSchema,
   ReplacedModuleRecord: replacedModuleRecordSchema,
