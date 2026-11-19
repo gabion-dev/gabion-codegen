@@ -168,6 +168,111 @@ export const manifestSiteWidgetSchema = z
   .readonly();
 export type ManifestSiteWidget = z.infer<typeof manifestSiteWidgetSchema>;
 
+/**
+ * A name the database knows a table or a column by, as a migration
+ * writes it unquoted: a lowercase letter, then lowercase letters, digits
+ * and underscores. The backend builds SQL from these names, so nothing
+ * that is not a plain identifier is accepted.
+ */
+const sqlIdentifierSchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]*$/, "a lowercase SQL identifier (letters, digits, underscores)");
+
+/** What can be done with the rows of a table. */
+export const tableOperationSchema = z.enum(["select", "insert", "update", "delete"]);
+export type TableOperation = z.infer<typeof tableOperationSchema>;
+
+/**
+ * What work that acts for no person may do with a table of personal
+ * data: a retention sweep deleting expired rows, a recovery job reading
+ * what a dead instance left behind. Such work runs under a database role
+ * of its own, and the generated protection lets that role perform the
+ * listed operations on this table and nothing else — an operation not
+ * listed here is refused by the database, whatever the code asks for.
+ */
+export const manifestSystemAccessSchema = z
+  .strictObject({
+    /** The operations the system role may perform on the table's rows. */
+    operations: z.array(tableOperationSchema).min(1).readonly(),
+    /** Which work needs them and why it cannot act for a person. */
+    reason: z.string().min(1),
+  })
+  .readonly();
+export type ManifestSystemAccess = z.infer<typeof manifestSystemAccessSchema>;
+
+/**
+ * A table whose rows are about people: every row says which person it is
+ * about and which business it belongs to. The module's migration only
+ * creates the table with these columns; the framework's migration step
+ * protects it from the declaration — row-level security enabled and
+ * forced, one generated policy, the indexes the policy reads through and
+ * the application role's grants. A module never writes a policy itself:
+ * a hand-written one is refused.
+ *
+ * With the protection in place the database returns a row only inside a
+ * transaction that names this person and this business, and accepts a
+ * row only for them. Code that forgot to filter by person reads nothing
+ * of anyone else's.
+ */
+export const manifestPersonalTableSchema = z
+  .strictObject({
+    /** The table's name inside the module's own schema. */
+    name: sqlIdentifierSchema,
+    /** The text column holding the key of the person the row is about; never null. */
+    personColumn: sqlIdentifierSchema,
+    /** The text column holding the key of the business the row belongs to; never null. */
+    businessColumn: sqlIdentifierSchema,
+    /**
+     * A boolean column that marks a row about a person as internal: a
+     * note the staff keeps about a client, which the client must not
+     * read. The person a row is about does not see their internal rows.
+     * Absent means the table holds no such rows.
+     */
+    internalColumn: sqlIdentifierSchema.optional(),
+    /**
+     * What work that acts for no person may do with the rows (see
+     * manifestSystemAccessSchema). Absent means nothing: only a
+     * transaction that names the person reaches the table.
+     */
+    systemAccess: manifestSystemAccessSchema.optional(),
+  })
+  .readonly();
+export type ManifestPersonalTable = z.infer<typeof manifestPersonalTableSchema>;
+
+/**
+ * A table that holds nothing about any person, with the reason — a
+ * sentence a reviewer can check against the columns ("connection
+ * settings of the installation; no row refers to a user"). The reason is
+ * the declaration: a table is exempt from protection only because
+ * someone stated why.
+ */
+export const manifestImpersonalTableSchema = z
+  .strictObject({
+    /** The table's name inside the module's own schema. */
+    name: sqlIdentifierSchema,
+    /** Why no row of the table is about a person. */
+    reason: z.string().min(1),
+  })
+  .readonly();
+export type ManifestImpersonalTable = z.infer<typeof manifestImpersonalTableSchema>;
+
+/**
+ * What every table of a module's migrations is to people's data. There
+ * is no default: a table the migrations create and neither list names
+ * stops the application at startup, with the two ways to declare it —
+ * so a table of personal data cannot stay unprotected because nobody
+ * thought about it.
+ */
+export const manifestTablesSchema = z
+  .strictObject({
+    /** Tables whose rows are about people (see manifestPersonalTableSchema). */
+    personal: z.array(manifestPersonalTableSchema).readonly(),
+    /** Tables that hold nothing about any person (see manifestImpersonalTableSchema). */
+    impersonal: z.array(manifestImpersonalTableSchema).readonly(),
+  })
+  .readonly();
+export type ManifestTables = z.infer<typeof manifestTablesSchema>;
+
 /** User menu item declared by a module for the authenticated user dropdown. */
 export const manifestUserMenuItemSchema = z
   .strictObject({
@@ -227,6 +332,12 @@ export const manifestModuleSchema = z
     sharedStyles: z.record(z.string(), stringList).readonly().optional(),
     /** Whether this module has Flyway migrations in db/migration/{styleDir}/. */
     hasMigrations: z.boolean().optional(),
+    /**
+     * What each table of the module's migrations is to people's data
+     * (see manifestTablesSchema). A module that declares it has every
+     * table of its schema judged against the declaration at startup.
+     */
+    tables: manifestTablesSchema.optional(),
     /** Base paths for public API endpoints; SecurityConfig suffixes with /**. */
     apiBasePaths: stringList.optional(),
     /**
@@ -391,6 +502,10 @@ export const MANIFEST_OBJECT_SCHEMAS = {
   ManifestUserMenuItem: manifestUserMenuItemSchema,
   ManifestSiteWidget: manifestSiteWidgetSchema,
   ManifestPermission: manifestPermissionSchema,
+  ManifestTables: manifestTablesSchema,
+  ManifestPersonalTable: manifestPersonalTableSchema,
+  ManifestSystemAccess: manifestSystemAccessSchema,
+  ManifestImpersonalTable: manifestImpersonalTableSchema,
   InstalledSolution: installedSolutionSchema,
   ReplacedModuleRecord: replacedModuleRecordSchema,
   RequiredRulesBundle: requiredRulesBundleSchema,
@@ -400,4 +515,5 @@ export const MANIFEST_OBJECT_SCHEMAS = {
 export const MANIFEST_ENUM_SCHEMAS = {
   PageSpace: pageSpaceSchema,
   NavPlacement: navPlacementSchema,
+  TableOperation: tableOperationSchema,
 } as const;
