@@ -230,6 +230,24 @@ export const manifestPersonalTableSchema = z
      */
     internalColumn: sqlIdentifierSchema.optional(),
     /**
+     * A timestamp-with-time-zone column holding the moment a row stops
+     * being kept. From that moment the database shows the row to nobody —
+     * not to the person it is about either — and the framework deletes
+     * it, together with every row that references it through a cascading
+     * foreign key. The module writes the moment with the row and may move
+     * it while the row is still shown; NULL means the row stays until its
+     * person is erased. A row about a visitor — a person without an
+     * account, who has nowhere to ask for erasure — must carry a moment:
+     * the database refuses one without.
+     *
+     * Absent means the rows of this table do not expire by themselves:
+     * they leave with the rows of the table they reference through a
+     * cascading foreign key, or — when there is no such table — stay
+     * until their person is erased, and the table then accepts no row
+     * about a visitor.
+     */
+    expiresColumn: sqlIdentifierSchema.optional(),
+    /**
      * What work that acts for no person may do with the rows (see
      * manifestSystemAccessSchema). Absent means nothing: only a
      * transaction that names the person reaches the table.
