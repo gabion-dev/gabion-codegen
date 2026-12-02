@@ -45,6 +45,47 @@ const mavenCoordinateSchema = z
   .string()
   .regex(/^[^\s:]+:[^\s:]+:[^\s:]+$/, "a Maven coordinate group:artifact:version");
 
+/**
+ * An address a page used to answer at, before it was renamed or before
+ * the page that stood there was taken down and this one took its readers
+ * over. The backend answers a request for it with a permanent redirect to
+ * the page's present address, so a published link — a search result, a
+ * bookmark, a letter — keeps leading somewhere.
+ */
+export const manifestFormerAddressSchema = z
+  .strictObject({
+    /** The former path, as it was written in `path` then. */
+    path: z.string(),
+    /**
+     * The site the former address belonged to, when it is not the page's
+     * own: a page that moved between two sites of one application. Absent
+     * means the sites the page itself belongs to.
+     */
+    site: z.string().optional(),
+  })
+  .readonly();
+export type ManifestFormerAddress = z.infer<typeof manifestFormerAddressSchema>;
+
+/**
+ * The picture of a page's own link-preview card. Declared whole: a
+ * platform lays the card out from the stated size before the file
+ * arrives, and a picture nobody described is a hole in a card a screen
+ * reader reads.
+ */
+export const manifestCardImageSchema = z
+  .strictObject({
+    /** Absolute static path of a raster file, as the browser requests it. */
+    path: z.string(),
+    /** Width of the picture in pixels. */
+    width: z.int(),
+    /** Height of the picture in pixels. */
+    height: z.int(),
+    /** What the picture shows, for a reader who cannot see it. */
+    alt: z.string(),
+  })
+  .readonly();
+export type ManifestCardImage = z.infer<typeof manifestCardImageSchema>;
+
 /** Page entry within a Gabion module manifest. */
 export const manifestPageSchema = z
   .strictObject({
@@ -88,6 +129,20 @@ export const manifestPageSchema = z
      * repeats the page's description. Public pages only, as cardTitle.
      */
     cardDescription: z.string().optional(),
+    /**
+     * The link-preview card's own picture; absent means the card shows the
+     * brand's picture, or none when the brand declares none. Public pages
+     * only, as cardTitle.
+     */
+    cardImage: manifestCardImageSchema.optional(),
+    /**
+     * The addresses this page used to answer at; each answers with a
+     * permanent redirect to `path`. Public pages only: the backend refuses
+     * the field on any other page at startup, and refuses a former address
+     * that a page of the same site still answers at or that two pages
+     * claim.
+     */
+    movedFrom: z.array(manifestFormerAddressSchema).readonly().optional(),
   })
   .readonly();
 export type ManifestPage = z.infer<typeof manifestPageSchema>;
@@ -515,6 +570,8 @@ export const MANIFEST_OBJECT_SCHEMAS = {
   StarterFeatures: starterFeaturesSchema,
   ManifestModule: manifestModuleSchema,
   ManifestPage: manifestPageSchema,
+  ManifestFormerAddress: manifestFormerAddressSchema,
+  ManifestCardImage: manifestCardImageSchema,
   ManifestSections: manifestSectionsSchema,
   ManifestSection: manifestSectionSchema,
   ManifestUserMenuItem: manifestUserMenuItemSchema,
